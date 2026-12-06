@@ -112,8 +112,8 @@ async def test_run_reports_when_https_redirect_is_not_detected(monkeypatch, caps
 def test_readme_and_changelog_document_https_required_error_example():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    unreleased = changelog.split("## [Unreleased]", 1)[1].split("## [", 1)[0]
-    unreleased_added = unreleased.split("### Added", 1)[1].split("### ", 1)[0]
+    release_notes = changelog.split("## [0.14.0]", 1)[1].split("## [", 1)[0]
+    release_added = release_notes.split("### Added", 1)[1].split("### ", 1)[0]
 
     assert (
         "| `https_required_error.py` | 演示如何识别 fnOS 强制 HTTPS 重定向"
@@ -126,5 +126,5 @@ def test_readme_and_changelog_document_https_required_error_example():
     assert "本诊断脚本只接受 endpoint" in readme
     assert (
         "新增 `examples/https_required_error.py` 强制 HTTPS 诊断示例"
-        in unreleased_added
+        in release_added
     )
