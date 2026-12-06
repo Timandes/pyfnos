@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-06
+
 ### Added
 - 新增 Docker 容器详情、进程、单容器统计、启停、重启、强制终止、删除，以及镜像拉取、详情、删除，共 11 个 `DockerManager` 接口；感谢 [@ilwk](https://github.com/ilwk) 在 [PR #7](https://github.com/Timandes/pyfnos/pull/7) 中贡献原始实现与请求格式，已取得真机请求/响应样本并通过 mock-server 集成验证
 - 新增 `examples/docker_manager_operations.py` 容器与镜像操作示例，支持逐项执行新增的 11 个接口并在终端展示响应
@@ -19,6 +21,13 @@
 - 新增 9 个领域示例程序，并扩展 9 个现有示例程序
 - 新增 82 个请求案例的单元契约验证和 71 个端点的 mock-server 集成覆盖
 - 新增 `tools/list_disk_temperatures.py` 磁盘温度诊断工具：通过 `Store.list_disks()` 枚举磁盘，优先使用 `ResourceMonitor.disk()` 温度，并在温度缺失或为 0 时回退 SMART 和 NVMe SMART
+
+### Changed
+- 磁盘温度诊断工具支持 WSS、两步验证和信任设备参数，并按连接、登录、磁盘枚举阶段展示错误详情；`--debug` 可输出已脱敏的 traceback
+
+### Fixed
+- 磁盘温度查询的单盘失败不再中断其他磁盘的采集，温度回退失败时保留具体原因
+- 磁盘温度诊断输出对密码、验证码、token 和 secret 等敏感信息进行脱敏
 
 ## [0.13.0] - 2026-06-20
 
