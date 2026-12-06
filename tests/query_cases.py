@@ -13,6 +13,7 @@ from tests.test_share_protocol_queries import CASES as SHARE_PROTOCOL_CASES
 from tests.test_store_queries import CASES as STORE_CASES
 from tests.test_system_service_queries import CASES as SYSTEM_SERVICE_CASES
 from tests.test_user_queries import CASES as USER_CASES
+from tests.docker_operation_cases import DOCKER_OPERATION_CASES
 
 
 ALL_QUERY_CASES = [
@@ -30,3 +31,6 @@ ALL_QUERY_CASES = [
     *SYSTEM_SERVICE_CASES,
     *MOUNT_NETWORK_SERVER_CASES,
 ]
+
+
+ALL_REQUEST_CASES = [*ALL_QUERY_CASES, *DOCKER_OPERATION_CASES]

@@ -10,6 +10,9 @@ wheels/
 .venv
 .worktrees/
 
+# Local real-device packet captures
+captures/
+
 # Test files (exclude from root, but include in tests/ directory)
 /test_*.py
 /*_test.py

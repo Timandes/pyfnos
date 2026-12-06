@@ -49,7 +49,7 @@ from .live_update import LiveUpdate
 from .mount_manager import MountManager
 from .network_server import NetworkServer
 
-__version__ = "0.13.0"
+__version__ = "0.14.0"
 
 __all__ = [
     "FnosClient",

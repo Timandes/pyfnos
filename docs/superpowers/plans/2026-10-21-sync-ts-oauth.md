@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Updated:** 2026-12-06，已完成全部任务、独立审查及修复，完整回归 488 passed；wheel 验证通过，分支保持独立，未发布或进行真机授权。
+**Updated:** 2026-12-06，已完成全部任务、独立审查及修复，同步最新 main 后完整回归 589 passed；0.14.0 wheel 验证通过，分支保持独立，未发布或进行真机授权。
 
 **Goal:** 将 TypeScript SDK main 0.5.0 的 OAuth 能力移植到 pyfnos，通过 Authlib 与 fnOS 兼容类完成授权，由独立 Client 完成 HTTP 业务通信。
 
@@ -17,7 +17,7 @@
 - 工作树：`/Users/timandes/Projects/fnos/pyfnos/.worktrees/fnos-oauth`，分支：`feature/fnos-oauth`；原目录保持 `main`，不在其他工作树修改文件。
 - 来源固定为 TypeScript `b7b51eae513700f7ecbbb9dad16ab3c2bd39c966`；不纳入 `feature/oauth-foundation` 的未实现设计。
 - 依赖选择 `Authlib>=1.9.1,<2.0` 和 `httpx2>=2.15.1,<3.0`，保留 Python `>=3.11`。
-- 保留 pyfnos 的 `0.13.0` 版本，变更记录放入 `Unreleased`，不发布版本。
+- 提交 PR 时保留最新 main 的 `0.14.0` 版本与 Docker 操作，变更记录放入 `Unreleased`，不发布版本。
 - Python 公共名称遵循项目已有的 snake_case 风格，类型命名保持与源 SDK 一致。
 - 公共 Client 使用 `abc.ABC` 与 `@abstractmethod`，唯一抽象方法为异步 `request_payload_with_response(self, req: str, payload: dict, timeout: float = 10.0) -> Any`。
 - `FnosClient(FnosRequestClient)` 和 `FnosOAuthClient(FnosRequestClient)` 均显式继承并实现请求方法；保留 `FnosClient` 的 WebSocket 名称和现有公开调用方式。
@@ -196,16 +196,16 @@ Mock 返回 `[{"result": "succ"}]`。测试 payload 自带错误 req/reqid 时�
 
 **Interfaces:**
 
-- Consumes: Tasks 1/2 的 Adapter、两个 Client 派生类、会话类型、常量和 `FnosRequestClient` 抽象基类；既有 `tests.query_cases.ALL_QUERY_CASES` 的 82 个请求案例。
+- Consumes: Tasks 1/2 的 Adapter、两个 Client 派生类、会话类型、常量和 `FnosRequestClient` 抽象基类；既有 `tests.query_cases.ALL_REQUEST_CASES` 的 93 个请求案例。
 - Produces: 包级导出 `FnosOAuthAdapter`、`FnosOAuthClient`、`FnosOAuthSession`、`FnosPendingAuthorization`、`FnosRequestClient`、`FNOS_OAUTH_CLIENT_ID`、`FNOS_OAUTH_SCOPES`，保留现有 `FnosClient` 导出；业务模块接受公共基类，`RecordingClient` 也显式继承；可运行 OAuth 示例和对应文档。
 
-- [x] **Step 1: 写公开入口与业务兼容测试。** 通过 `from fnos import ...` 导入新 API，并确认导出的两个 Client 均继承同一个 `FnosRequestClient`。参数化 82 个既有案例，构造真实 OAuth Client/MockTransport，通过 `case.owner(client)` 与 `getattr(owner, case.method)(*case.args, **case.kwargs, timeout=2.5)` 调用；断言 selector、payload、Bearer、reqid、单元素解包和一次请求，捕获 HTTP timeout 为 2.5 秒。增加 `RecordingClient` 的继承与请求结果断言，确保测试替身遵守相同抽象契约。
+- [x] **Step 1: 写公开入口与业务兼容测试。** 通过 `from fnos import ...` 导入新 API，并确认导出的两个 Client 均继承同一个 `FnosRequestClient`。参数化 93 个既有案例，构造真实 OAuth Client/MockTransport，通过 `case.owner(client)` 与 `getattr(owner, case.method)(*case.args, **case.kwargs, timeout=2.5)` 调用；断言 selector、payload、Bearer、reqid、单元素解包和一次请求，捕获 HTTP timeout 为 2.5 秒。增加 `RecordingClient` 的继承与请求结果断言，确保测试替身遵守相同抽象契约。
 
 - [x] **Step 2: 执行 RED。** Run: `uv run pytest tests/test_oauth_compatibility.py -q`。Expected: 因缺少包级导出失败。
 
-- [x] **Step 3: 完成导出与类型适配。** 21 个业务模块仅将 FnosClient 引用/构造参数注解替换为 `FnosRequestClient`，相应 docstring 更新；既有方法名称、签名、默认 payload 不变。将 `tests/query_contract.py` 的测试替身改为 `RecordingClient(FnosRequestClient)`，保留其记录和返回行为。两个生产 Client 已在 Task 2 显式继承公共基类，这里不再次重构继承体系，也不添加业务构造时的运行时类型检查。新增包导出并将包说明更新为支持两种传输，保留 `0.13.0`。
+- [x] **Step 3: 完成导出与类型适配。** 21 个业务模块仅将 FnosClient 引用/构造参数注解替换为 `FnosRequestClient`，相应 docstring 更新；既有方法名称、签名、默认 payload 不变。将 `tests/query_contract.py` 的测试替身改为 `RecordingClient(FnosRequestClient)`，保留其记录和返回行为。两个生产 Client 已在 Task 2 显式继承公共基类，这里不再次重构继承体系，也不添加业务构造时的运行时类型检查。新增包导出并将包说明更新为支持两种传输，保留 `0.14.0`。
 
-- [x] **Step 4: 执行兼容 GREEN。** Run: `uv run pytest tests/test_oauth_compatibility.py -q`。Expected: 82 个案例通过，公开导出可用。
+- [x] **Step 4: 执行兼容 GREEN。** Run: `uv run pytest tests/test_oauth_compatibility.py -q`。Expected: 93 个案例通过，公开导出可用。
 
 - [x] **Step 5: 写示例行为测试并执行 RED。** `tests/test_oauth_example.py` 使用已定义好的 fake Adapter/Client 与 monkeypatch input，断言：`--help` 不联网；默认 HTTPS 与显式 HTTP 参数正确传给 Adapter；授权后只调用 `User.getInfo()`；code/token/verifier 不出现在成功和错误输出；认证或业务失败时仍关闭两种资源并返回非零退出码。Run: `uv run pytest tests/test_oauth_example.py -q`。Expected: 缺少示例导致失败。
 
@@ -213,22 +213,12 @@ Mock 返回 `[{"result": "succ"}]`。测试 payload 自带错误 req/reqid 时�
 
 - [x] **Step 7: 验证示例与离线回归。** Run: `uv run pytest -m 'not integration' -q`。Expected: 全部通过，包含已有 255 项与新增测试。Run: `uv run python examples/oauth.py --help`，Expected: exit 0，显示 endpoint 和上述选项，不连接服务。
 
-- [x] **Step 8: 验证 wheel。** Run: `uv build --wheel`。Expected: 成功生成版本 `0.13.0` 的 wheel。用 zipfile 检查三个新增生产模块与 METADATA 的两项依赖；再用本工作树 Python 的 `-I` 模式、显式将 wheel 路径插入 sys.path 首位导入包，断言 `fnos.__file__` 来自 wheel、公开 OAuth API 均存在、版本仍为 `0.13.0`。
+- [x] **Step 8: 验证 wheel。** Run: `uv build --wheel`。Expected: 成功生成版本 `0.14.0` 的 wheel。用 zipfile 检查三个新增生产模块与 METADATA 的两项依赖；再用本工作树 Python 的 `-I` 模式、显式将 wheel 路径插入 sys.path 首位导入包，断言 `fnos.__file__` 来自 wheel、公开 OAuth API 均存在、版本仍为 `0.14.0`。
 
-- [x] **Step 9: 验证既有 mock 集成。** 先检查 `127.0.0.1:5666` 是否已有服务器；已有服务先核实其身份，不终止其他任务的进程。需要启动时，只启动本地 fnos-mock-server，并设置 `FNOS_MOCK_TWOFA_USERS=twofauser`，记录并仅清理本次 PID。mock 项目位于 `/Users/timandes/Projects/fnos/fnos-mock-server`。兄弟项目 HEAD 的 fixture 已增加，不能用其总数替代原 82 案例基线；从 CI 固定提交提取请求快照到本任务的临时目录，并在 pytest 配置阶段覆盖相对路径常量，不修改测试文件、主目录或兄弟项目：
+- [x] **Step 9: 验证既有 mock 集成。** 先检查 `127.0.0.1:5666` 是否已有服务器；已有服务先核实其身份，不终止其他任务的进程。需要启动时，使用当前 CI 固定的 mock 提交 `aa9f3c2359b258239e1ff2db3f313475a47bc580`，设置 `FNOS_MOCK_TWOFA_USERS=twofauser`，记录并仅清理本次 PID。main 已补齐工作树 fixture 路径定位，支持 `FNOS_MOCK_SERVER_ROOT`；完整一致性检查为 93 个案例、82 个端点，不再覆盖为原 82 个案例快照。
 
 ```bash
-mkdir -p .superpowers/sdd/2026-10-21-sync-ts-oauth/mock-fixtures
-git -C /Users/timandes/Projects/fnos/fnos-mock-server archive d9592a05a8e07082b954921acfae3a9a915f3c01 requests | tar -x -C .superpowers/sdd/2026-10-21-sync-ts-oauth/mock-fixtures
-uv run python - <<'PY'
-from pathlib import Path
-import pytest
-class PinnedFixtures:
-    def pytest_configure(self, config):
-        import tests.test_query_fixture_parity as parity
-        parity.MOCK_REQUESTS = Path('.superpowers/sdd/2026-10-21-sync-ts-oauth/mock-fixtures/requests').resolve()
-raise SystemExit(pytest.main(['-q'], plugins=[PinnedFixtures()]))
-PY
+FNOS_MOCK_SERVER_ROOT=/Users/timandes/Projects/fnos/fnos-mock-server uv run pytest -q
 ```
 
 Expected: 完整回归通过；OAuth 网络测试使用 MockTransport，不把既有 WebSocket mock 的通过解释为 OAuth 真机验证。若 mock 不可用，报告实际原因并保留已验证的离线结果，不改测试为跳过或声称全部通过。
@@ -251,3 +241,5 @@ Expected: 完整回归通过；OAuth 网络测试使用 MockTransport，不把�
 - 独立审查：复核库扩展点、ABC、凭据与并发处理；发现 token_type 未校验、字符串 scopes 被拆分、空 query/fragment 影响实际路径。三项均通过新增失败测试复现后修复，最终完整回归 488 passed，wheel 已重新构建并验证。
 - 原样保留：真实 NAS 验证以及跨进程刷新、上传、多包响应的范围边界；不将 mock 结果宣称为真机结果。
 - 执行环境：uv 的默认缓存受沙箱限制时使用工作树内临时缓存；运行已安装环境的 Python 执行测试，生产行为不受影响。
+
+提交 PR 前验证：同步 origin/main 的 0.14.0 与 11 个 Docker 操作；解决 CHANGELOG 分段与 DockerManager 导入冲突，OAuth 契约扩展为 93 个案例。完整 pytest：589 passed；0.14.0 wheel 构建、模块、元数据与直接导入检查通过。

@@ -106,7 +106,7 @@ uv run examples/twofa_login.py --user myuser --password mypassword -e my-server.
 ## OAuth HTTP 客户端
 
 SDK 提供 `FnosOAuthAdapter` 和 `FnosOAuthClient`，支持浏览器 OAuth 授权后通过 HTTP
-调用现有业务模块。此能力记录于 `Unreleased`，当前包版本仍为 `0.13.0`。
+调用现有业务模块。此能力记录于 `Unreleased`，当前包版本仍为 `0.14.0`。
 
 - `FnosOAuthAdapter` 使用 [Authlib](https://docs.authlib.org/en/stable/oauth2/client/http/index.html)
   完成 PKCE S256、换码和刷新，通过兼容钩子处理 fnOS 特有的 JSON 请求及 token 信封。
@@ -163,8 +163,8 @@ OAuth endpoint 仅接受 origin，默认要求 HTTPS 并验证 TLS 证书；HTTP
 `allow_insecure_http=True`。OAuth 和业务 HTTP 请求均不自动跟随重定向。
 Client 与 Adapter 分别管理自己的 HTTP 资源，应各自关闭；推荐使用上面的嵌套异步上下文。
 
-21 个业务类的 111 个方法均接受公共 Client 基类，方法参数保持原样。契约测试覆盖了
-82 种请求组合、71 个只读端点通过 OAuth HTTP 发送时的 payload 和响应解包。
+21 个业务类的 122 个方法均接受公共 Client 基类，方法参数保持原样。契约测试覆盖了
+93 种请求组合、82 个端点通过 OAuth HTTP 发送时的 payload 和响应解包。
 实际成功范围还取决于 token scopes、账号权限以及 fnOS OAuth 网关开放的端点；这些测试
 不代表全部端点已经通过 Python 真机验证。
 
@@ -225,6 +225,17 @@ Client 与 Adapter 分别管理自己的 HTTP 资源，应各自关闭；推荐�
 | DockerManager | `list_containers` | 获取容器列表（支持all参数，默认为True） |
 | DockerManager | `stats` | 获取容器统计信息 |
 | DockerManager | `get_system_settings` | 获取Docker系统设置 |
+| DockerManager | `inspect_container(container_id)` | 查看容器详情 |
+| DockerManager | `get_container_processes(container_id)` | 查看运行中容器的进程 |
+| DockerManager | `get_container_stats(container_id)` | 查看单容器资源统计 |
+| DockerManager | `start_container(container_id)` | 启动容器 |
+| DockerManager | `stop_container(container_id)` | 停止容器 |
+| DockerManager | `restart_container(container_id)` | 重启容器 |
+| DockerManager | `kill_container(container_id)` | 强制终止容器 |
+| DockerManager | `remove_container(container_id, force=False)` | 删除容器 |
+| DockerManager | `pull_image(image_ref)` | 拉取镜像，未指定标签时使用 latest |
+| DockerManager | `inspect_image(image_id)` | 按镜像 ID 或引用查看详情 |
+| DockerManager | `remove_image(image_id, force=False)` | 按镜像 ID 或引用删除镜像 |
 | EventLogger | `__init__` | 初始化EventLogger类 |
 | EventLogger | `common_list` | 获取事件日志列表 |
 | Share | `__init__` | 初始化Share类 |
@@ -396,6 +407,7 @@ uv run examples/system_restore.py --user myuser --password mypassword -e my-serv
 | `network.py` | 演示网卡、网关、多网关、性能模式和 SSH 状态查询 |
 | `file.py` | 演示文件操作及应用目录、收藏、最近文件、共享和回收站查询 |
 | `docker_manager.py` | 演示 Compose、容器、镜像、下载任务、网络和镜像仓库查询 |
+| `docker_manager_operations.py` | 执行一个指定的 Docker 容器或镜像操作，并在终端展示响应 |
 | `event_logger.py` | 演示EventLogger模块的功能（获取事件日志） |
 | `share.py` | 演示 SMB/NFS/FTP/WebDAV/DLNA 配置及分享链接查询 |
 | `notify.py` | 演示Notify模块的功能（获取未读通知数） |
@@ -409,6 +421,68 @@ uv run examples/system_restore.py --user myuser --password mypassword -e my-serv
 | `security.py` | 演示防火墙和进程流量查询 |
 | `system_restore.py` | 演示系统恢复信息查询 |
 | `live_update.py` | 演示在线更新状态查询 |
+
+### Docker 容器与镜像操作示例
+
+新增的 11 个 Docker 操作接口依据 [PR #7](https://github.com/Timandes/pyfnos/pull/7) 的请求字段实现，已取得全部 11 个接口的真机成功请求/响应样本，并通过 mock-server 集成验证。接口原样返回现有请求层收到的首个响应；镜像拉取等长任务的首包可能只是进度或任务受理信息。
+
+`pull_image()` 支持 `nginx`、`nginx:1.27`、`registry:5000/ns/app` 和 `registry:5000/ns/app:1.0`。默认标签为 `latest`，仓库端口会保留；当前仅支持名称和标签，`@digest` 格式会抛出 `ValueError`。查询默认超时 10 秒，容器变更和删除默认 30 秒，镜像拉取默认 120 秒；均可通过方法的 `timeout` 参数覆盖。两个删除方法仅在 `force=True` 时发送 `force` 字段。
+
+操作示例每次执行一个明确指定的操作，沿用其他示例的连接、认证、两步验证、SSL 和关闭流程，直接在终端展示服务端响应：
+
+```bash
+# 查看容器详情
+uv run examples/docker_manager_operations.py \
+  --user myuser --password mypassword -e wss://my-server.com:5667 \
+  inspect-container CONTAINER_ID
+
+# 拉取带仓库端口的镜像
+uv run examples/docker_manager_operations.py \
+  --user myuser --password mypassword -e wss://my-server.com:5667 \
+  pull-image registry:5000/ns/app:1.0 --timeout 120
+
+# 指定一个要删除的容器；按需增加 --force
+uv run examples/docker_manager_operations.py \
+  --user myuser --password mypassword -e wss://my-server.com:5667 \
+  remove-container CONTAINER_ID
+```
+
+| operation | Python 方法 | target |
+| --- | --- | --- |
+| `inspect-container` | `inspect_container` | 容器 ID |
+| `container-processes` | `get_container_processes` | 容器 ID |
+| `container-stats` | `get_container_stats` | 容器 ID |
+| `start-container` | `start_container` | 容器 ID |
+| `stop-container` | `stop_container` | 容器 ID |
+| `restart-container` | `restart_container` | 容器 ID |
+| `kill-container` | `kill_container` | 容器 ID |
+| `remove-container` | `remove_container` | 容器 ID |
+| `pull-image` | `pull_image` | 镜像名称或 name:tag |
+| `inspect-image` | `inspect_image` | 镜像 ID 或引用 |
+| `remove-image` | `remove_image` | 镜像 ID 或引用 |
+
+`--force` 仅适用于两个删除操作。脚本执行所选的实际操作，启停和删除验证请使用专门的测试容器或镜像。
+
+示例执行结束后关闭连接，业务失败响应和连接异常返回退出码 1。`get_container_stats()` 的当前真机样本仅返回成功信封，没有统计字段；方法按服务端实际响应原样返回。
+
+### Docker 操作的 mock-server 测试
+
+`tests/test_dockermgr_operations_integration.py` 使用真实 `FnosClient` 的 WebSocket 连接逐项调用 11 个操作，将实际请求和完整响应与 mock-server 的已采集 fixtures 比较，仅替换每次生成的 `reqid`。覆盖对象、字符串、列表，以及 `containerStats` 不带 `rsp` 的成功信封。
+
+CI 固定使用 [fnos-mock-server 提交 aa9f3c2](https://github.com/Timandes/fnos-mock-server/commit/aa9f3c2359b258239e1ff2db3f313475a47bc580)。在该仓库根目录启动服务：
+
+```bash
+FNOS_MOCK_TWOFA_USERS=twofauser uv run --python 3.11 python -m server.main --host 127.0.0.1 --port 5666
+```
+
+然后在 pyfnos 仓库或 worktree 根目录运行：
+
+```bash
+uv run pytest tests/test_dockermgr_operations_integration.py tests/test_query_fixture_parity.py -m integration -v
+uv run pytest
+```
+
+fixtures 默认从相邻的 `fnos-mock-server` 仓库查找，支持项目内 worktree。仓库位于其他位置时，可设置 `FNOS_MOCK_SERVER_ROOT` 指向其根目录。请求一致性检查覆盖原有 82 个只读查询案例和新增 11 个 Docker 操作案例，共 93 个案例、82 个端点。`force=True` 等尚无对应真机 fixture 的额外参数变体由单元测试验证。
 
 ### SSL/WSS 连接示例
 

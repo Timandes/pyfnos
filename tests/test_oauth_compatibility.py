@@ -9,7 +9,7 @@ from fnos import (
     FNOS_OAUTH_CLIENT_ID, FNOS_OAUTH_SCOPES, FnosClient, FnosOAuthAdapter,
     FnosOAuthClient, FnosOAuthSession, FnosPendingAuthorization, FnosRequestClient,
 )
-from tests.query_cases import ALL_QUERY_CASES
+from tests.query_cases import ALL_REQUEST_CASES
 from tests.query_contract import RecordingClient
 
 
@@ -23,7 +23,7 @@ async def test_recording_client_obeys_abstract_contract():
     assert recorder.calls == [("user.info", {}, 10.0)]
 
 
-@pytest.mark.parametrize("case", ALL_QUERY_CASES, ids=lambda case: case.name)
+@pytest.mark.parametrize("case", ALL_REQUEST_CASES, ids=lambda case: case.name)
 @pytest.mark.asyncio
 async def test_existing_queries_over_oauth(case):
     requests = []

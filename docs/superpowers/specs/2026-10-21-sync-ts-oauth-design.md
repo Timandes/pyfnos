@@ -14,7 +14,7 @@
 
 来源固定为 `/Users/timandes/Projects/fnos/fnos-ts-client` 的 `main` 提交 `b7b51eae513700f7ecbbb9dad16ab3c2bd39c966`（0.5.0）；pyfnos 基线为 `11d5b9e9042fce948d5bd87b9da6111013661ce8`。两个项目均有 21 个业务类、111 个业务方法，CGI 端点集合已对齐；需要同步的是 OAuth、HTTP 传输、共享请求接口、示例与说明。
 
-来源项目的 `feature/oauth-foundation` 只有尚未合并的设计，不纳入本次范围。保留 pyfnos 的 `0.13.0` 版本，变更记录放入 `Unreleased`，不发布版本。
+来源项目的 `feature/oauth-foundation` 只有尚未合并的设计，不纳入本次范围。提交 PR 前已将 `main` 的 `d876fbc` 同步到功能分支，保留已发布的 `0.14.0` 版本及其 Docker 操作；OAuth 变更记录放入 `Unreleased`，不发布新版本。
 
 ## 方案与职责
 
@@ -141,13 +141,15 @@ README 说明 21 个业务类可接收两种 Client，但网关端点仍取决�
 - OAuth Adapter：验证 PKCE challenge 与 verifier 对应、授权 URL 精确字段、JSON 换码和刷新字段、refresh token 不轮换、秒/毫秒过期时间、非法信封/JSON/状态、过期 pending 和 endpoint 限制。
 - 库使用契约：通过公开入口验证 Authlib 的授权 URL、`fetch_token()`、`refresh_token()`、兼容 hooks 和 Bearer 认证均参与实际流程，避免通用包退化为未使用的依赖。
 - HTTP Client：验证 reqid、payload 不变、单/多元素数组、业务失败信封、临期刷新、并发刷新、401 一次重试、保存顺序/失败、取消、超时与禁止重定向。
-- 业务兼容：复用已有 82 个请求案例（71 个端点），逐项验证经 OAuth HTTP 发送时的 selector、payload、秒单位 timeout 和响应行为；既有 WebSocket 契约测试继续通过。
-- 示例与打包：`--help` 不连接，敏感信息不输出，README 与实际 API 一致，wheel 包含新增模块；版本号保持 `0.13.0`。
+- 业务兼容：提交 PR 时复用当前 93 个请求案例（82 个端点），包括原有 82 个查询案例与 main 新增的 11 个 Docker 操作，逐项验证经 OAuth HTTP 发送时的 selector、payload、秒单位 timeout 和响应行为；既有 WebSocket 契约测试继续通过。
+- 示例与打包：`--help` 不连接，敏感信息不输出，README 与实际 API 一致，wheel 包含新增模块；版本号保持 `0.14.0`。
 - 回归：非集成测试和可用的 mock-server 集成测试；模拟验证与真机验证分别记录。
 
 已确认基线命令 `.venv/bin/python -m pytest -m 'not integration' -q`：255 passed、52 deselected。沙箱内有一个本地临时服务器监听权限错误，获得执行权限后完整重跑通过，未修改测试或生产代码。
 
-实施验收（2026-12-06）：完整回归 488 passed，wheel 构建与从 wheel 直接导入验证通过，版本仍为 `0.13.0`。本地模拟服务用于 WebSocket 回归，OAuth 使用真实 Authlib/HTTPX2 与 MockTransport 验证；请求 fixture 从本项目 CI 固定的 mock 提交 `d9592a05a8e07082b954921acfae3a9a915f3c01` 提取，避免兄弟项目新增案例改变原 82 案例基线。独立审查后补充 token 类型、scope 配置、空 URL 分隔符的回归用例并修复，均先复现失败再验证通过。
+初次实施验收（2026-12-06，原 0.13.0 基线）：完整回归 488 passed，wheel 构建与从 wheel 直接导入验证通过，版本仍为 `0.13.0`。本地模拟服务用于 WebSocket 回归，OAuth 使用真实 Authlib/HTTPX2 与 MockTransport 验证；请求 fixture 从本项目 CI 固定的 mock 提交 `d9592a05a8e07082b954921acfae3a9a915f3c01` 提取，避免兄弟项目新增案例改变原 82 案例基线。独立审查后补充 token 类型、scope 配置、空 URL 分隔符的回归用例并修复，均先复现失败再验证通过。
+
+提交 PR 前验收（2026-12-06）：在功能分支同步最新 main（0.14.0）后，保留其全部 Docker 操作，将 OAuth 契约覆盖扩展到 93 个案例。完整回归 589 passed，0.14.0 wheel 构建及直接导入验证通过。当前 CI 固定 mock 提交为 `aa9f3c2359b258239e1ff2db3f313475a47bc580`，测试使用 main 新增的 fixture 路径定位方式，不再需要旧快照覆盖。
 
 ## 依据
 
