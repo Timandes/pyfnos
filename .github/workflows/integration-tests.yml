@@ -26,7 +26,7 @@ jobs:
 
       - name: Clone fnos-mock-server
         env:
-          FNOS_MOCK_SERVER_REF: d9592a05a8e07082b954921acfae3a9a915f3c01
+          FNOS_MOCK_SERVER_REF: aa9f3c2359b258239e1ff2db3f313475a47bc580
         run: |
           git init ../fnos-mock-server
           cd ../fnos-mock-server
