@@ -58,7 +58,7 @@ def assert_fixture_parity(
     expected_case_count: int,
     expected_endpoint_count: int,
 ) -> None:
-    """Assert SDK query cases exactly match fnos-mock-server requests."""
+    """Assert SDK request cases exactly match fnos-mock-server requests."""
     assert requests_dir.is_dir(), f"mock requests directory not found: {requests_dir}"
 
     sdk_payloads: dict[str, set[str]] = defaultdict(set)

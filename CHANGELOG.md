@@ -8,6 +8,9 @@
 ## [Unreleased]
 
 ### Added
+- 新增 Docker 容器详情、进程、单容器统计、启停、重启、强制终止、删除，以及镜像拉取、详情、删除，共 11 个 `DockerManager` 接口；感谢 [@ilwk](https://github.com/ilwk) 在 [PR #7](https://github.com/Timandes/pyfnos/pull/7) 中贡献原始实现与请求格式，已取得真机请求/响应样本并通过 mock-server 集成验证
+- 新增 `examples/docker_manager_operations.py` 容器与镜像操作示例，支持逐项执行新增的 11 个接口并在终端展示响应
+- 新增 11 个 Docker 操作的 mock-server 集成测试，逐字段核对实际请求与完整响应；全部请求 fixtures 一致性覆盖扩展至 93 个案例、82 个端点，CI 固定使用包含新 fixtures 的 mock-server 提交
 - 新增 `HTTPSRequiredError`，用于识别 fnOS 强制 HTTPS 导致的 WS→HTTPS 重定向并提示调用方改用 WSS
 - 新增 `examples/https_required_error.py` 强制 HTTPS 诊断示例
 - 新增 71 个基于 fnos-mock-server 请求/响应 fixtures 验证的只读查询接口
