@@ -103,6 +103,75 @@ if result.get("twofaSetupRequired"):
 uv run examples/twofa_login.py --user myuser --password mypassword -e my-server.com:5666
 ```
 
+## OAuth HTTP 客户端
+
+SDK 提供 `FnosOAuthAdapter` 和 `FnosOAuthClient`，支持浏览器 OAuth 授权后通过 HTTP
+调用现有业务模块。此能力记录于 `Unreleased`，当前包版本仍为 `0.14.0`。
+
+- `FnosOAuthAdapter` 使用 [Authlib](https://docs.authlib.org/en/stable/oauth2/client/http/index.html)
+  完成 PKCE S256、换码和刷新，通过兼容钩子处理 fnOS 特有的 JSON 请求及 token 信封。
+- `FnosOAuthClient` 使用 HTTPX2 与 Authlib Bearer 认证调用 `/ogh/ac/w`，提供业务请求、
+  临期刷新、并发刷新合并和 HTTP 401 后最多一次刷新重试。
+- `FnosRequestClient` 是 ABC 抽象基类；WebSocket `FnosClient` 与 HTTP
+  `FnosOAuthClient` 均显式继承它。公共抽象方法只有
+  `request_payload_with_response(req, payload, timeout=10.0)`，超时单位为秒。
+
+完整交互示例见 [examples/oauth.py](examples/oauth.py)：
+
+```bash
+uv run python examples/oauth.py https://nas.example.com:5667
+
+# 明文 HTTP 测试环境须显式允许
+uv run python examples/oauth.py http://nas.example.com:5666 --allow-insecure-http
+
+uv run python examples/oauth.py --help
+```
+
+程序显示授权链接，由用户在浏览器登录、确认授权，再将页面上的一次性授权码输入终端。
+授权 URL 不包含 `redirect_uri`，授权码与对应的 PKCE verifier 在创建链接后的 5 分钟内使用。
+示例调用 `User.getInfo()` 后只输出成功摘要与响应字段名，不输出 code、verifier 或 token。
+
+```python
+import asyncio
+from fnos import FnosOAuthAdapter, FnosOAuthClient, User
+
+async def main():
+    async with FnosOAuthAdapter("https://nas.example.com:5667") as adapter:
+        pending = await adapter.create_authorization_request()
+        print(pending.url)
+        session = await adapter.exchange_code(input("授权码: "), pending)
+        async with FnosOAuthClient(adapter, session) as client:
+            response = await User(client).getInfo()
+            print(response.get("result"))
+
+asyncio.run(main())
+```
+
+`FnosOAuthSession` 使用 `access_token`、`refresh_token` 和 Unix 秒时间戳 `expires_at`。
+默认只保留内存会话；跨进程恢复时，调用方应安全保存会话并复用原 endpoint、`client_id`
+和 `device_id`。设备 ID 可以从 `adapter.device_id` 读取，示例支持 `--device-id`。
+默认 client ID 和 scopes 与 TS SDK 0.5.0 一致，也可通过 Adapter 参数自行配置。
+`scopes` 须传列表或元组等字符串序列，例如 `scopes=["trim.user.all"]`，每项是完整的 scope；
+不要传单个字符串。
+
+如果需要持久保存刷新结果，构造 Client 时传入异步 `save_session` 回调，签名为
+`async def save_session(session: FnosOAuthSession) -> None`。Client 在新凭据保存成功后
+才更新 `client.session` 并发送业务请求；保存失败后，该实例后续请求将要求重新授权，
+避免反复使用可能已轮换的旧 refresh token。SDK 不提供隐式文件存储，不读取其他 CLI 的凭据。
+
+OAuth endpoint 仅接受 origin，默认要求 HTTPS 并验证 TLS 证书；HTTP 需要
+`allow_insecure_http=True`。OAuth 和业务 HTTP 请求均不自动跟随重定向。
+Client 与 Adapter 分别管理自己的 HTTP 资源，应各自关闭；推荐使用上面的嵌套异步上下文。
+
+21 个业务类的 122 个方法均接受公共 Client 基类，方法参数保持原样。契约测试覆盖了
+93 种请求组合、82 个端点通过 OAuth HTTP 发送时的 payload 和响应解包。
+实际成功范围还取决于 token scopes、账号权限以及 fnOS OAuth 网关开放的端点；这些测试
+不代表全部端点已经通过 Python 真机验证。
+
+`connect()`、账号密码登录、两步验证、消息回调、心跳和重连仍由 WebSocket `FnosClient`
+提供。`FnosOAuthAdapter` 是独立授权适配类，未纳入 Client 继承体系。本次 HTTP Client
+只提供 CGI 网关请求，不提供原生应用 HTTP 路由、上传或多包聚合。
+
 ## 参考
 
 | 类名 | 方法名 | 简介 |

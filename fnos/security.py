@@ -1,11 +1,11 @@
 from ._validation import copy_dict_list
-from .client import FnosClient
+from .request_client import FnosRequestClient
 
 
 class Security:
     """fnOS 安全状态查询。"""
 
-    def __init__(self, client: FnosClient):
+    def __init__(self, client: FnosRequestClient):
         self.client = client
 
     async def get_firewall(self, timeout: float = 10.0) -> dict:

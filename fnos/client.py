@@ -24,6 +24,7 @@ import hmac
 import logging
 import ssl
 from urllib.parse import urljoin, urlparse
+from typing import Any
 from websockets.exceptions import InvalidStatus, InvalidURI
 from Crypto.PublicKey import RSA
 from Crypto.Cipher import AES, PKCS1_v1_5
@@ -32,6 +33,7 @@ from Crypto.Util.Padding import pad, unpad
 import websockets
 
 from .exceptions import HTTPSRequiredError, NotConnectedError
+from .request_client import FnosRequestClient
 
 # 设置日志格式
 logging.basicConfig(
@@ -43,7 +45,7 @@ logging.basicConfig(
 # 创建logger实例
 logger = logging.getLogger(__name__)
 
-class FnosClient:
+class FnosClient(FnosRequestClient):
     def __init__(self, type: str = "main"):
         """
         初始化FnosClient
@@ -736,7 +738,7 @@ class FnosClient:
 
         return reqid
 
-    async def request_payload_with_response(self, req: str, payload: dict, timeout: float = 10.0):
+    async def request_payload_with_response(self, req: str, payload: dict, timeout: float = 10.0) -> Any:
         """以payload为主体，添加req和reqid后发送请求，并返回响应"""
         if not self.connected:
             raise NotConnectedError("未连接到服务器")

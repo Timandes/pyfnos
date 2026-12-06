@@ -1,10 +1,10 @@
-from .client import FnosClient
+from .request_client import FnosRequestClient
 
 
 class SystemRestore:
     """fnOS 系统恢复信息查询。"""
 
-    def __init__(self, client: FnosClient):
+    def __init__(self, client: FnosRequestClient):
         self.client = client
 
     async def get_info(self, timeout: float = 10.0) -> dict:

@@ -13,10 +13,19 @@
 # limitations under the License.
 
 """
-Fnos - A Python client for Fnos WebSocket communication
+Fnos - A Python client for fnOS WebSocket and OAuth HTTP APIs
 """
 
 from .client import FnosClient
+from .request_client import FnosRequestClient
+from .oauth_adapter import (
+    FNOS_OAUTH_CLIENT_ID,
+    FNOS_OAUTH_SCOPES,
+    FnosOAuthAdapter,
+    FnosOAuthSession,
+    FnosPendingAuthorization,
+)
+from .oauth_client import FnosOAuthClient
 from .exceptions import HTTPSRequiredError, NotConnectedError
 from .store import Store
 from .resource_monitor import ResourceMonitor
@@ -44,6 +53,13 @@ __version__ = "0.14.0"
 
 __all__ = [
     "FnosClient",
+    "FnosRequestClient",
+    "FnosOAuthAdapter",
+    "FnosOAuthClient",
+    "FnosOAuthSession",
+    "FnosPendingAuthorization",
+    "FNOS_OAUTH_CLIENT_ID",
+    "FNOS_OAUTH_SCOPES",
     "HTTPSRequiredError",
     "Store",
     "ResourceMonitor",

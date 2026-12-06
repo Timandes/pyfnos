@@ -1,10 +1,10 @@
-from .client import FnosClient
+from .request_client import FnosRequestClient
 
 
 class IPBlocker:
     """fnOS IP 阻止规则查询。"""
 
-    def __init__(self, client: FnosClient):
+    def __init__(self, client: FnosRequestClient):
         self.client = client
 
     async def list_allowed_addresses(self, timeout: float = 10.0) -> dict:
