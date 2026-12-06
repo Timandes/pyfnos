@@ -151,6 +151,8 @@ asyncio.run(main())
 默认只保留内存会话；跨进程恢复时，调用方应安全保存会话并复用原 endpoint、`client_id`
 和 `device_id`。设备 ID 可以从 `adapter.device_id` 读取，示例支持 `--device-id`。
 默认 client ID 和 scopes 与 TS SDK 0.5.0 一致，也可通过 Adapter 参数自行配置。
+`scopes` 须传列表或元组等字符串序列，例如 `scopes=["trim.user.all"]`，每项是完整的 scope；
+不要传单个字符串。
 
 如果需要持久保存刷新结果，构造 Client 时传入异步 `save_session` 回调，签名为
 `async def save_session(session: FnosOAuthSession) -> None`。Client 在新凭据保存成功后

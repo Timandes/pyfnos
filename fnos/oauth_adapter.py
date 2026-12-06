@@ -64,7 +64,8 @@ def _origin(endpoint: str, allow_insecure_http: bool) -> str:
         if parts.scheme != "https" and not (parts.scheme == "http" and allow_insecure_http is True):
             raise ValueError
         _ = parts.port
-        return str(httpx2.URL(endpoint)).rstrip("/")
+        origin = urlunsplit((parts.scheme, parts.netloc, "", "", ""))
+        return str(httpx2.URL(origin)).rstrip("/")
     except (ValueError, TypeError, httpx2.InvalidURL):
         raise ValueError(message) from None
 
@@ -98,7 +99,11 @@ class FnosOAuthAdapter:
             "macOS" if sys.platform == "darwin" else "Windows" if sys.platform == "win32" else "Linux"
         )
         self.client_id = client_id
+        if isinstance(scopes, (str, bytes)) or not isinstance(scopes, Sequence):
+            raise ValueError("scopes must be a sequence of non-empty scope strings")
         self.scopes = tuple(scopes)
+        if any(not isinstance(scope, str) or not scope or any(char.isspace() for char in scope) for scope in self.scopes):
+            raise ValueError("scopes must be a sequence of non-empty scope strings")
         self._oauth = AsyncOAuth2Client(
             client_id=client_id, scope=" ".join(self.scopes),
             code_challenge_method="S256", token_endpoint_auth_method="fnos_json",
@@ -185,6 +190,9 @@ class FnosOAuthAdapter:
         data = envelope.get("data")
         if not isinstance(data, dict) or not _is_token(data.get("access_token")):
             raise RuntimeError(f"{error}: invalid access token")
+        token_type = data.get("token_type", "Bearer")
+        if not isinstance(token_type, str) or token_type.lower() != "bearer":
+            raise RuntimeError(f"{error}: unsupported token type")
         refresh = data.get("refresh_token")
         if not (refreshing and refresh is None) and not _is_token(refresh):
             raise RuntimeError(f"{error}: invalid refresh token")

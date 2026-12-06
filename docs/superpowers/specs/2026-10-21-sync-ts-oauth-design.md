@@ -4,7 +4,7 @@
 
 更新日期：2026-12-06
 
-状态：用户于 2026-10-21 确认继续，进入实现计划；2026-12-06 要求公共 Client 改用 ABC，设计与计划按此修订。尚未开始实现。
+状态：2026-12-06 已按用户确认的 ABC 设计完成实施；完整自动验证和独立代码审查完成，审查发现已修复。未执行真实 NAS 授权验证。
 
 ## 目标与基线
 
@@ -39,7 +39,7 @@
 1. 使用 Authlib 的 verifier 生成与 PKCE S256 支持，先生成标准授权 URL，再由适配类规范为源 SDK 的 `/signin` 参数集合。保留 `client_id`、`scope`、`code_challenge`、`code_challenge_method` 和 device 字段，移除源 SDK 不使用的 `response_type`、`state`、`redirect_uri`，空格使用 `%20`。
 2. 换码调用 Authlib 的 `fetch_token()`；通过 `register_client_auth_method()` 注册 fnOS JSON 请求适配，将标准参数转为 fnOS 接受的字段，不发送标准 `grant_type` 或客户端 secret。
 3. 刷新调用 Authlib 的 `refresh_token()`，使用相同的公开请求适配入口。
-4. 使用 `access_token_response` 和 `refresh_token_response` compliance hooks 验证 HTTP 状态、解开 fnOS 信封并补齐标准 token 字段，交回 Authlib 解析。无效响应不把正文、code、verifier 或 token 放入异常消息。
+4. 使用 `access_token_response` 和 `refresh_token_response` compliance hooks 验证 HTTP 状态、解开 fnOS 信封并补齐标准 token 字段，交回 Authlib 解析。缺少 `token_type` 时补默认 Bearer；显式提供时必须大小写不敏感地等于 Bearer。无效响应不把正文、code、verifier 或 token 放入异常消息。
 5. 业务请求通过 Authlib 的 `OAuth2Auth` 附加 Bearer 凭据。业务 Client 使用每次请求的会话快照，避免 Authlib 的隐式自动刷新越过保存回调。
 
 固定协议值与来源一致：
@@ -53,6 +53,8 @@
 - `expires_at` 兼容 Unix 秒与毫秒，缺少时用 `expires_in` 计算；结果必须是有限且晚于当前时间的秒时间戳。
 
 适配类构造参数包含 `endpoint`，以及可选的 `device_id`、`device_name`、`device_model`、`device_os`、`client_id`、`scopes`、`allow_insecure_http` 和测试 transport。设备 ID 默认随机生成，设备名默认 `pyfnos`、型号默认 `CLI`，操作系统映射与源 SDK 一致。
+
+`scopes` 接受列表或元组等序列，每项为完整、非空且不含空白的 scope 字符串；单个字符串和非法元素在创建授权请求前拒绝。
 
 endpoint 只接受完整 HTTPS origin；不能有账号密码、业务路径、query 或 fragment。HTTP 必须显式设置 `allow_insecure_http=True`。token 与业务请求均禁止自动跟随重定向，TLS 默认验证。
 
@@ -144,6 +146,8 @@ README 说明 21 个业务类可接收两种 Client，但网关端点仍取决�
 - 回归：非集成测试和可用的 mock-server 集成测试；模拟验证与真机验证分别记录。
 
 已确认基线命令 `.venv/bin/python -m pytest -m 'not integration' -q`：255 passed、52 deselected。沙箱内有一个本地临时服务器监听权限错误，获得执行权限后完整重跑通过，未修改测试或生产代码。
+
+实施验收（2026-12-06）：完整回归 488 passed，wheel 构建与从 wheel 直接导入验证通过，版本仍为 `0.13.0`。本地模拟服务用于 WebSocket 回归，OAuth 使用真实 Authlib/HTTPX2 与 MockTransport 验证；请求 fixture 从本项目 CI 固定的 mock 提交 `d9592a05a8e07082b954921acfae3a9a915f3c01` 提取，避免兄弟项目新增案例改变原 82 案例基线。独立审查后补充 token 类型、scope 配置、空 URL 分隔符的回归用例并修复，均先复现失败再验证通过。
 
 ## 依据
 

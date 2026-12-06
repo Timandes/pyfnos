@@ -233,3 +233,53 @@ async def test_adapter_context_closes_transport():
         async with FnosOAuthAdapter("https://nas.example", transport=transport):
             raise LookupError
     assert transport.closed
+
+
+@pytest.mark.parametrize("refreshing", [False, True])
+@pytest.mark.parametrize("token_type", ["DPoP", "Basic", "", None, 123])
+@pytest.mark.asyncio
+async def test_explicit_non_bearer_token_type_is_rejected(refreshing, token_type):
+    data = {"access_token": "secret-access", "refresh_token": "secret-refresh", "expires_in": 3600, "token_type": token_type}
+    transport = httpx2.MockTransport(lambda _: httpx2.Response(200, json={"data": data}))
+    async with FnosOAuthAdapter("https://nas.example", transport=transport) as adapter:
+        with pytest.raises(RuntimeError, match="token type") as caught:
+            if refreshing:
+                await adapter.refresh(FnosOAuthSession("old-access", "old-refresh", 0))
+            else:
+                await adapter.exchange_code("code", await adapter.create_authorization_request())
+    assert "secret-access" not in str(caught.value) and "secret-refresh" not in str(caught.value)
+
+
+@pytest.mark.parametrize("token_type", ["Bearer", "bearer", "BEARER"])
+@pytest.mark.asyncio
+async def test_explicit_bearer_token_type_is_case_insensitive(token_type):
+    data = {"access_token": "access", "refresh_token": "refresh", "expires_in": 3600, "token_type": token_type}
+    async with FnosOAuthAdapter("https://nas.example", transport=httpx2.MockTransport(lambda _: httpx2.Response(200, json={"data": data}))) as adapter:
+        assert (await adapter.exchange_code("code", await adapter.create_authorization_request())).access_token == "access"
+
+
+@pytest.mark.parametrize("scopes", ["trim.user.all", b"trim.user.all", None, [""], [" "], [123]])
+def test_invalid_scope_configuration_is_rejected(scopes):
+    with pytest.raises(ValueError, match="scopes"):
+        FnosOAuthAdapter("https://nas.example", scopes=scopes)
+
+
+@pytest.mark.asyncio
+async def test_custom_scope_sequence_preserves_complete_scopes():
+    async with FnosOAuthAdapter("https://nas.example", scopes=["trim.user.all", "trim.file.read"]) as adapter:
+        query = parse_qs(urlsplit((await adapter.create_authorization_request()).url).query)
+    assert query["scope"] == ["trim.user.all trim.file.read"]
+
+
+@pytest.mark.parametrize("endpoint", ["https://nas.example?", "https://nas.example#", "https://nas.example/?", "https://nas.example/#"])
+@pytest.mark.asyncio
+async def test_empty_url_delimiters_normalize_to_origin(endpoint):
+    def handle(request):
+        assert str(request.url) == "https://nas.example/oauthapi/third-part/token"
+        return httpx2.Response(200, json={"data": {"access_token": "access", "refresh_token": "refresh", "expires_in": 3600}})
+
+    async with FnosOAuthAdapter(endpoint, transport=httpx2.MockTransport(handle)) as adapter:
+        pending = await adapter.create_authorization_request()
+        assert adapter.endpoint == "https://nas.example"
+        assert urlsplit(pending.url).path == "/signin"
+        await adapter.exchange_code("code", pending)
