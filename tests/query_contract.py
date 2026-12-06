@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from fnos.request_client import FnosRequestClient
+
 
 @dataclass(frozen=True)
 class QueryCase:
@@ -18,7 +20,7 @@ class QueryCase:
     kwargs: dict[str, Any] = field(default_factory=dict)
 
 
-class RecordingClient:
+class RecordingClient(FnosRequestClient):
     def __init__(self):
         self.calls: list[tuple[str, dict, float]] = []
         self.response = {"result": "sentinel"}

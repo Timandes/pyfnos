@@ -8,6 +8,10 @@
 ## [Unreleased]
 
 ### Added
+- 新增 `FnosOAuthAdapter`，通过 Authlib 和 fnOS 兼容钩子处理 PKCE、授权码换取 token 及刷新
+- 新增 `FnosOAuthClient`，使用 HTTPX2 和 Authlib Bearer 认证调用 `/ogh/ac/w`，支持临期刷新、并发刷新合并、401 单次重试、响应解包及保存刷新会话后再使用新凭据
+- 新增 `FnosRequestClient` ABC，WebSocket `FnosClient` 和 OAuth HTTP Client 显式继承统一的异步业务请求接口，21 个业务类兼容两种传输
+- 新增 `examples/oauth.py`，演示浏览器授权、终端换码和 `user.info` 查询；新增 82 个既有请求案例的 OAuth 兼容验证
 - 新增 `HTTPSRequiredError`，用于识别 fnOS 强制 HTTPS 导致的 WS→HTTPS 重定向并提示调用方改用 WSS
 - 新增 `examples/https_required_error.py` 强制 HTTPS 诊断示例
 - 新增 71 个基于 fnos-mock-server 请求/响应 fixtures 验证的只读查询接口

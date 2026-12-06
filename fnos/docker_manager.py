@@ -15,19 +15,19 @@
 import logging
 
 from ._validation import require_positive_int
-from .client import FnosClient
+from .request_client import FnosRequestClient
 
 # 创建logger实例
 logger = logging.getLogger(__name__)
 
 
 class DockerManager:
-    def __init__(self, client: FnosClient):
+    def __init__(self, client: FnosRequestClient):
         """
         初始化DockerManager类
         
         Args:
-            client: FnosClient实例
+            client: FnosRequestClient实例
         """
         self.client = client
     

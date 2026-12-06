@@ -15,19 +15,19 @@
 import json
 import asyncio
 import logging
-from .client import FnosClient
+from .request_client import FnosRequestClient
 
 # 创建logger实例
 logger = logging.getLogger(__name__)
 
 
 class File:
-    def __init__(self, client: FnosClient):
+    def __init__(self, client: FnosRequestClient):
         """
         初始化File类
         
         Args:
-            client: FnosClient实例
+            client: FnosRequestClient实例
         """
         self.client = client
     

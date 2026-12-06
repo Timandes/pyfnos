@@ -1,11 +1,11 @@
 from ._validation import require_positive_int
-from .client import FnosClient
+from .request_client import FnosRequestClient
 
 
 class NetworkServer:
     """fnOS 网络服务查询。"""
 
-    def __init__(self, client: FnosClient):
+    def __init__(self, client: FnosRequestClient):
         self.client = client
 
     async def list_certificates(self, timeout: float = 10.0) -> dict:
