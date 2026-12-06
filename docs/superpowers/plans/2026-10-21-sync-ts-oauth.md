@@ -2,9 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Updated:** 2026-12-06，按用户要求将公共 Client 改为 ABC，并让两个传输 Client 显式继承。
+
 **Goal:** 将 TypeScript SDK main 0.5.0 的 OAuth 能力移植到 pyfnos，通过 Authlib 与 fnOS 兼容类完成授权，由独立 Client 完成 HTTP 业务通信。
 
-**Architecture:** `FnosOAuthAdapter` 通过 Authlib 的公开请求认证扩展和响应兼容 hooks 处理 fnOS 协议差异。`FnosOAuthClient` 使用 HTTPX2 与 Authlib Bearer 认证，负责 CGI 请求、刷新协调和会话保存。21 个业务类依赖小型请求 Protocol，继续复用已有方法和 payload。
+**Architecture:** `FnosOAuthAdapter` 通过 Authlib 的公开请求认证扩展和响应兼容 hooks 处理 fnOS 协议差异。公共抽象基类为 `FnosRequestClient(ABC)`，WebSocket `FnosClient` 与 OAuth HTTP `FnosOAuthClient` 分别显式继承。OAuth Client 使用 HTTPX2 与 Authlib Bearer 认证，负责 CGI 请求、刷新协调和会话保存；21 个业务类依赖公共基类，继续复用已有方法和 payload。
 
 **Tech Stack:** Python >=3.11、Authlib >=1.9.1,<2.0、HTTPX2 >=2.15.1,<3.0、pytest、pytest-asyncio、uv。
 
@@ -17,6 +19,9 @@
 - 依赖选择 `Authlib>=1.9.1,<2.0` 和 `httpx2>=2.15.1,<3.0`，保留 Python `>=3.11`。
 - 保留 pyfnos 的 `0.13.0` 版本，变更记录放入 `Unreleased`，不发布版本。
 - Python 公共名称遵循项目已有的 snake_case 风格，类型命名保持与源 SDK 一致。
+- 公共 Client 使用 `abc.ABC` 与 `@abstractmethod`，唯一抽象方法为异步 `request_payload_with_response(self, req: str, payload: dict, timeout: float = 10.0) -> Any`。
+- `FnosClient(FnosRequestClient)` 和 `FnosOAuthClient(FnosRequestClient)` 均显式继承并实现请求方法；保留 `FnosClient` 的 WebSocket 名称和现有公开调用方式。
+- 基类不保存传输状态，不引入公共构造参数或抽象生命周期方法；业务模块不添加 `isinstance()` 强制检查，不以虚拟子类注册替代继承。
 - 所有 timeout 和公开 expires_at 均使用秒；临期阈值 60 秒，pending 有效期 300 秒，默认网络超时 10 秒。
 - 不修改第三方源码，不覆盖 Authlib 私有网络方法；Authlib 实际参与 PKCE、授权 URL、换码、刷新和 Bearer 认证。
 - HTTPS 默认验证，HTTP 必须显式允许；所有 OAuth 与业务请求禁止自动跟随重定向。
@@ -38,10 +43,11 @@
 
 - 新建 `fnos/oauth_adapter.py`：Authlib 兼容、数据类型与默认参数。
 - 新建 `fnos/oauth_client.py`：业务 HTTP、鉴权刷新协调和资源生命周期。
-- 新建 `fnos/request_client.py`：单方法 `FnosRequestClient` Protocol。
+- 新建 `fnos/request_client.py`：单方法抽象基类 `FnosRequestClient(ABC)`。
+- 修改 `fnos/client.py`：让现有 WebSocket `FnosClient` 显式继承公共基类，实现方法及调用方式保持兼容。
 - 修改 `fnos/__init__.py`：新增 OAuth 类型与常量导出，保留版本号。
 - 修改 21 个业务模块的客户端类型注解：`backup_manager.py`、`docker_manager.py`、`download_center.py`、`event_logger.py`、`file.py`、`ip_blocker.py`、`iscsi_manager.py`、`license_manager.py`、`live_update.py`、`mount_manager.py`、`network.py`、`network_server.py`、`notify.py`、`resource_monitor.py`、`sac.py`、`security.py`、`share.py`、`store.py`、`system_info.py`、`system_restore.py`、`user.py`，均位于 `fnos/`。
-- 新建 `tests/test_oauth_adapter.py`、`tests/test_oauth_client.py`、`tests/test_oauth_compatibility.py`、`tests/test_oauth_example.py`；继续使用已有 `tests/query_cases.py` 和示例帮助测试。
+- 新建 `tests/test_request_client.py`、`tests/test_oauth_adapter.py`、`tests/test_oauth_client.py`、`tests/test_oauth_compatibility.py`、`tests/test_oauth_example.py`；修改 `tests/query_contract.py`，使 `RecordingClient` 显式继承公共基类；继续使用已有 `tests/query_cases.py` 和示例帮助测试。
 - 新建 `examples/oauth.py`，修改 `README.md`、`CHANGELOG.md`、`pyproject.toml`、`uv.lock`。
 
 ## 执行环境
@@ -107,17 +113,43 @@ assert before + 300 <= pending.expires_at <= after + 300
 
 - [ ] **Step 7: 验证并提交。** Run: `uv run pytest tests/test_oauth_adapter.py -q`，Expected: 全部通过。Run: `git diff --check`，Expected: exit 0。提交 `feat: add Authlib fnOS OAuth adapter`，仅暂存本任务的 4 个文件。
 
-### Task 2: 实现业务 HTTP Client 与刷新协调
+### Task 2: 实现公共 ABC、两个派生类与 HTTP 刷新协调
 
-**Files:** 新建 `fnos/oauth_client.py`、`fnos/request_client.py`、`tests/test_oauth_client.py`。
+**Files:** 新建 `fnos/oauth_client.py`、`fnos/request_client.py`、`tests/test_request_client.py`、`tests/test_oauth_client.py`；修改 `fnos/client.py`。
 
 **Interfaces:**
 
 - Consumes: Task 1 的 `FnosOAuthAdapter`、`FnosOAuthSession` 和 `async adapter.refresh(session)`；使用 `adapter.endpoint` 作为规范后的 origin 字符串。
-- Produces: `FnosRequestClient(Protocol)`，唯一方法为 `async request_payload_with_response(self, req: str, payload: dict, timeout: float = 10.0) -> Any`。
-- Produces: `FnosOAuthClient(adapter: FnosOAuthAdapter, session: FnosOAuthSession, *, save_session: Callable[[FnosOAuthSession], Awaitable[None]] | None = None, transport = None)`、只读 `session` 属性、Protocol 方法、`async close() -> None` 和异步上下文管理。
+- Produces: `FnosRequestClient(ABC)`，以 `@abstractmethod` 声明唯一抽象方法 `async request_payload_with_response(self, req: str, payload: dict, timeout: float = 10.0) -> Any`；基类模块仅依赖标准库。
+- Produces: 现有 WebSocket 类改为 `FnosClient(FnosRequestClient)`，保留现有初始化、连接、认证和请求方法，不重新编写 WebSocket 通信逻辑。
+- Produces: `FnosOAuthClient(FnosRequestClient)`，构造签名为 `FnosOAuthClient(adapter: FnosOAuthAdapter, session: FnosOAuthSession, *, save_session: Callable[[FnosOAuthSession], Awaitable[None]] | None = None, transport = None)`；提供只读 `session` 属性、具体异步请求方法、`async close() -> None` 和异步上下文管理。
 
-- [ ] **Step 1: 写最小 HTTP 契约测试。** 使用有效期大于 60 秒的 session 和真实 Authlib `OAuth2Auth`；MockTransport 捕获请求。固定如下断言：
+- [ ] **Step 1: 写 ABC 约束与最小 HTTP 契约测试。** 在 `tests/test_request_client.py` 中固定公共基类与派生类约束：
+
+```python
+with pytest.raises(TypeError):
+    FnosRequestClient()
+
+class IncompleteClient(FnosRequestClient):
+    pass
+
+with pytest.raises(TypeError):
+    IncompleteClient()
+
+class CompleteClient(FnosRequestClient):
+    async def request_payload_with_response(self, req, payload, timeout=10.0):
+        return {"result": "succ"}
+
+assert await CompleteClient().request_payload_with_response("user.info", {}) == {"result": "succ"}
+assert issubclass(FnosClient, FnosRequestClient)
+assert issubclass(FnosOAuthClient, FnosRequestClient)
+assert not inspect.isabstract(FnosClient)
+assert not inspect.isabstract(FnosOAuthClient)
+```
+
+另断言两个 Client 的 `__bases__` 均包含 `FnosRequestClient`，避免虚拟子类注册冒充显式继承；实际构造两个具体 Client 并在 finally 中关闭，确认不会触发抽象类实例化错误。上述测试放在异步测试函数中，导入 `pytest`、`inspect` 及三个 Client 类型；OAuth 构造使用有效 session 和 MockTransport。
+
+在 `tests/test_oauth_client.py` 中使用有效期大于 60 秒的 session 和真实 Authlib `OAuth2Auth`；MockTransport 捕获请求。固定如下断言：
 
 ```python
 assert request.method == "POST"
@@ -132,11 +164,11 @@ assert payload == original_payload
 
 Mock 返回 `[{"result": "succ"}]`。测试 payload 自带错误 req/reqid 时仍由 Client 覆盖，且不修改原对象。
 
-- [ ] **Step 2: 执行 RED。** Run: `uv run pytest tests/test_oauth_client.py -q`。Expected: 缺少新 Client/API 导致失败。
+- [ ] **Step 2: 执行 RED。** Run: `uv run pytest tests/test_request_client.py tests/test_oauth_client.py -q`。Expected: 缺少公共 ABC/新 Client，或现有 WebSocket Client 未继承基类导致失败。
 
-- [ ] **Step 3: 实现单次业务请求。** HTTPX2 Client 独立持有资源，按会话快照构造 Authlib Bearer auth，禁止重定向。生成 reqid，验证输入，在 `asyncio.timeout(timeout)` 下完成 HTTP 及 body 读取，按 spec 解包并保留业务失败信封。HTTP/协议异常给出操作与状态，异常字符串不含正文；取消不包装。
+- [ ] **Step 3: 实现公共基类、显式继承与单次业务请求。** 在 `fnos/request_client.py` 使用 `ABC`、`abstractmethod` 和 `Any` 定义公共基类；不导入具体 Client。让 `fnos/client.py` 的 `FnosClient` 和新 `FnosOAuthClient` 均显式继承并实现请求方法，WebSocket 方法只补齐返回注解而不改变行为。HTTPX2 Client 独立持有资源，按会话快照构造 Authlib Bearer auth，禁止重定向。生成 reqid，验证输入，在 `asyncio.timeout(timeout)` 下完成 HTTP 及 body 读取，按 spec 解包并保留业务失败信封。HTTP/协议异常给出操作与状态，异常字符串不含正文；取消不包装。
 
-- [ ] **Step 4: 执行基本 GREEN。** Run: `uv run pytest tests/test_oauth_client.py -q`。Expected: 基本请求测试通过。
+- [ ] **Step 4: 执行基本 GREEN。** Run: `uv run pytest tests/test_request_client.py tests/test_oauth_client.py -q`。Expected: ABC 实例化约束、两个具体派生类及基本请求测试全部通过。
 
 - [ ] **Step 5: 按组 RED→GREEN 完成刷新与边界行为。** 用 `asyncio.Event` 控制并发次序，不用固定 sleep 判断竞态：
 
@@ -156,28 +188,28 @@ Mock 返回 `[{"result": "succ"}]`。测试 payload 自带错误 req/reqid 时�
 
 刷新使用可复用任务与 `asyncio.shield()`，任务清理只清除对应任务，不能因等待方取消误建第二次刷新。保存失败置永久失败状态，所有业务请求入口都检查；普通刷新失败清理任务并传播，保存回调成功前不发布新会话。
 
-- [ ] **Step 6: 验证并提交。** Run: `uv run pytest tests/test_oauth_adapter.py tests/test_oauth_client.py -q`，Expected: 全部通过。Run: `git diff --check`，Expected: exit 0。提交 `feat: add OAuth HTTP request client`，仅暂存本任务文件。
+- [ ] **Step 6: 验证并提交。** Run: `uv run pytest tests/test_request_client.py tests/test_oauth_adapter.py tests/test_oauth_client.py -q`，Expected: 全部通过。再执行 `uv run pytest -m 'not integration' -q`，Expected: 现有 WebSocket 与业务契约测试继续通过，ABC 引入不改变既有行为。Run: `git diff --check`，Expected: exit 0。提交 `feat: add abstract request client and OAuth HTTP client`，仅暂存本任务文件。
 
 ### Task 3: 对接业务模块、示例、导出与完整验收
 
-**Files:** 修改文件边界中列出的 21 个业务模块、`fnos/__init__.py`、`README.md`、`CHANGELOG.md`；新建 `tests/test_oauth_compatibility.py`、`tests/test_oauth_example.py`、`examples/oauth.py`。
+**Files:** 修改文件边界中列出的 21 个业务模块、`fnos/__init__.py`、`tests/query_contract.py`、`README.md`、`CHANGELOG.md`；新建 `tests/test_oauth_compatibility.py`、`tests/test_oauth_example.py`、`examples/oauth.py`。
 
 **Interfaces:**
 
-- Consumes: Tasks 1/2 的 Adapter、Client、会话类型、常量和 Protocol；既有 `tests.query_cases.ALL_QUERY_CASES` 的 82 个请求案例。
-- Produces: 包级导出 `FnosOAuthAdapter`、`FnosOAuthClient`、`FnosOAuthSession`、`FnosPendingAuthorization`、`FnosRequestClient`、`FNOS_OAUTH_CLIENT_ID`、`FNOS_OAUTH_SCOPES`；业务模块接受两种 Client；可运行 OAuth 示例和对应文档。
+- Consumes: Tasks 1/2 的 Adapter、两个 Client 派生类、会话类型、常量和 `FnosRequestClient` 抽象基类；既有 `tests.query_cases.ALL_QUERY_CASES` 的 82 个请求案例。
+- Produces: 包级导出 `FnosOAuthAdapter`、`FnosOAuthClient`、`FnosOAuthSession`、`FnosPendingAuthorization`、`FnosRequestClient`、`FNOS_OAUTH_CLIENT_ID`、`FNOS_OAUTH_SCOPES`，保留现有 `FnosClient` 导出；业务模块接受公共基类，`RecordingClient` 也显式继承；可运行 OAuth 示例和对应文档。
 
-- [ ] **Step 1: 写公开入口与业务兼容测试。** 通过 `from fnos import ...` 导入新 API。参数化 82 个既有案例，构造真实 OAuth Client/MockTransport，通过 `case.owner(client)` 与 `getattr(owner, case.method)(*case.args, **case.kwargs, timeout=2.5)` 调用；断言 selector、payload、Bearer、reqid、单元素解包和一次请求，捕获 HTTP timeout 为 2.5 秒。
+- [ ] **Step 1: 写公开入口与业务兼容测试。** 通过 `from fnos import ...` 导入新 API，并确认导出的两个 Client 均继承同一个 `FnosRequestClient`。参数化 82 个既有案例，构造真实 OAuth Client/MockTransport，通过 `case.owner(client)` 与 `getattr(owner, case.method)(*case.args, **case.kwargs, timeout=2.5)` 调用；断言 selector、payload、Bearer、reqid、单元素解包和一次请求，捕获 HTTP timeout 为 2.5 秒。增加 `RecordingClient` 的继承与请求结果断言，确保测试替身遵守相同抽象契约。
 
 - [ ] **Step 2: 执行 RED。** Run: `uv run pytest tests/test_oauth_compatibility.py -q`。Expected: 因缺少包级导出失败。
 
-- [ ] **Step 3: 完成导出与类型适配。** 21 个业务模块仅将 FnosClient 引用/构造参数注解替换为 `FnosRequestClient`，相应 docstring 更新；既有方法名称、签名、默认 payload 不变。WebSocket Client 通过结构实现 Protocol，不引入运行时继承与状态。新增包导出并将包说明更新为支持两种传输，保留 `0.13.0`。
+- [ ] **Step 3: 完成导出与类型适配。** 21 个业务模块仅将 FnosClient 引用/构造参数注解替换为 `FnosRequestClient`，相应 docstring 更新；既有方法名称、签名、默认 payload 不变。将 `tests/query_contract.py` 的测试替身改为 `RecordingClient(FnosRequestClient)`，保留其记录和返回行为。两个生产 Client 已在 Task 2 显式继承公共基类，这里不再次重构继承体系，也不添加业务构造时的运行时类型检查。新增包导出并将包说明更新为支持两种传输，保留 `0.13.0`。
 
 - [ ] **Step 4: 执行兼容 GREEN。** Run: `uv run pytest tests/test_oauth_compatibility.py -q`。Expected: 82 个案例通过，公开导出可用。
 
 - [ ] **Step 5: 写示例行为测试并执行 RED。** `tests/test_oauth_example.py` 使用已定义好的 fake Adapter/Client 与 monkeypatch input，断言：`--help` 不联网；默认 HTTPS 与显式 HTTP 参数正确传给 Adapter；授权后只调用 `User.getInfo()`；code/token/verifier 不出现在成功和错误输出；认证或业务失败时仍关闭两种资源并返回非零退出码。Run: `uv run pytest tests/test_oauth_example.py -q`。Expected: 缺少示例导致失败。
 
-- [ ] **Step 6: 实现示例并更新说明。** 新建 `examples/oauth.py`，支持 positional endpoint、`--device-id`、`--allow-insecure-http`、`--help`。`async main()` 返回退出码，入口 `raise SystemExit(asyncio.run(main()))`；授权码通过终端 input 获取，使用异步上下文管理关闭资源。成功输出 oauth/api 状态和响应字段名，失败只输出受控错误。README 给出 HTTPS/HTTP 命令、内存会话、save_session 回调、稳定设备 ID 和权限边界；CHANGELOG 写入 Unreleased。
+- [ ] **Step 6: 实现示例并更新说明。** 新建 `examples/oauth.py`，支持 positional endpoint、`--device-id`、`--allow-insecure-http`、`--help`。`async main()` 返回退出码，入口 `raise SystemExit(asyncio.run(main()))`；授权码通过终端 input 获取，使用异步上下文管理关闭资源。成功输出 oauth/api 状态和响应字段名，失败只输出受控错误。README 给出 HTTPS/HTTP 命令、内存会话、save_session 回调、稳定设备 ID、权限边界，以及 `FnosRequestClient` 抽象基类和两个显式派生类的关系；CHANGELOG 写入 Unreleased。
 
 - [ ] **Step 7: 验证示例与离线回归。** Run: `uv run pytest -m 'not integration' -q`。Expected: 全部通过，包含已有 255 项与新增测试。Run: `uv run python examples/oauth.py --help`，Expected: exit 0，显示 endpoint 和上述选项，不连接服务。
 
@@ -205,4 +237,4 @@ Expected: 完整回归通过；OAuth 网络测试使用 MockTransport，不把�
 
 交付说明提供本分支、实际变更、测试结果、mock 与真机验证范围；主目录保持 main。完成实现不自动合并、推送、发布或删除工作树。
 
-计划已自检：三项任务按 Adapter → Client/Protocol → 公共集成顺序依赖，接口一致；Review Focus 均有归属测试；spec 中的授权、业务、生命周期、文档、打包与回归要求均映射到具体步骤。
+计划已自检：三项任务按 Adapter → 公共 ABC/两个派生类 → 公共集成顺序依赖，接口一致；Review Focus 均有归属测试；spec 中的 ABC 运行时约束、授权、业务、生命周期、文档、打包与回归要求均映射到具体步骤。

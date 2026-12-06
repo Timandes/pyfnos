@@ -2,11 +2,15 @@
 
 日期：2026-10-21
 
-状态：用户于 2026-10-21 确认继续，进入实现计划。尚未开始实现。
+更新日期：2026-12-06
+
+状态：用户于 2026-10-21 确认继续，进入实现计划；2026-12-06 要求公共 Client 改用 ABC，设计与计划按此修订。尚未开始实现。
 
 ## 目标与基线
 
 用户要求分析 `fnos-ts-client` 的最新修改并同步到 pyfnos，进一步明确：OAuth 授权采用“通用 OAuth 包 + fnOS 兼容类”，HTTP 通信由新的 Client 承担。
+
+公共 Client 使用 `abc.ABC` 定义抽象基类，WebSocket 和 OAuth HTTP Client 分别显式继承它。沿用已有名称：公共基类为 `FnosRequestClient`，WebSocket 派生类为 `FnosClient`，OAuth HTTP 派生类为 `FnosOAuthClient`。
 
 来源固定为 `/Users/timandes/Projects/fnos/fnos-ts-client` 的 `main` 提交 `b7b51eae513700f7ecbbb9dad16ab3c2bd39c966`（0.5.0）；pyfnos 基线为 `11d5b9e9042fce948d5bd87b9da6111013661ce8`。两个项目均有 21 个业务类、111 个业务方法，CGI 端点集合已对齐；需要同步的是 OAuth、HTTP 传输、共享请求接口、示例与说明。
 
@@ -21,9 +25,10 @@
 组件边界：
 
 - `fnos/oauth_adapter.py`：`FnosOAuthAdapter`、会话与待授权数据类型、默认 client ID 和 scopes，封装 Authlib 的 fnOS 兼容配置。
-- `fnos/oauth_client.py`：`FnosOAuthClient`，实现业务请求、超时、响应解包、刷新合并和会话保存协调。
-- `fnos/request_client.py`：`FnosRequestClient` Protocol，只声明业务模块已经使用的 `request_payload_with_response()`。
-- 现有 `FnosClient` 保持 WebSocket 职责；21 个业务类将客户端类型注解改为 Protocol，既有方法和 payload 保持兼容。
+- `fnos/oauth_client.py`：`FnosOAuthClient(FnosRequestClient)`，实现业务请求、超时、响应解包、刷新合并和会话保存协调。
+- `fnos/request_client.py`：`FnosRequestClient(ABC)`，以 `@abstractmethod` 声明业务模块已经使用的异步 `request_payload_with_response()`。
+- `fnos/client.py`：现有客户端改为 `FnosClient(FnosRequestClient)`，保留 WebSocket 职责及既有公开调用方式。
+- 21 个业务类将客户端类型注解改为 `FnosRequestClient`，既有方法和 payload 保持兼容。
 
 依赖选择 `Authlib>=1.9.1,<2.0` 和 `httpx2>=2.15.1,<3.0`，保留 Python `>=3.11`。Authlib 当前异步集成以 HTTPX2 为后端，使用其正式支持的后端，避免依赖已弃用的 HTTPX 回退。具体解析结果进入 `uv.lock`。
 
@@ -56,6 +61,23 @@ endpoint 只接受完整 HTTPS origin；不能有账号密码、业务路径、q
 Python 公共名称遵循项目已有的 snake_case 风格，类型命名保持与源 SDK 一致：
 
 ```python
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from typing import Any
+
+class FnosRequestClient(ABC):
+    @abstractmethod
+    async def request_payload_with_response(
+        self, req: str, payload: dict, timeout: float = 10.0
+    ) -> Any:
+        ...
+
+class FnosClient(FnosRequestClient):
+    async def request_payload_with_response(
+        self, req: str, payload: dict, timeout: float = 10.0
+    ) -> Any:
+        ...
+
 @dataclass(frozen=True)
 class FnosOAuthSession:
     access_token: str
@@ -74,19 +96,23 @@ class FnosOAuthAdapter:
     async def refresh(self, session: FnosOAuthSession) -> FnosOAuthSession: ...
     async def close(self) -> None: ...
 
-class FnosOAuthClient:
+class FnosOAuthClient(FnosRequestClient):
     def __init__(self, adapter, session, *, save_session=None, transport=None): ...
     @property
     def session(self) -> FnosOAuthSession: ...
-    async def request_payload_with_response(self, req: str, payload: dict, timeout: float = 10.0): ...
+    async def request_payload_with_response(self, req: str, payload: dict, timeout: float = 10.0) -> Any: ...
     async def close(self) -> None: ...
 ```
 
-会话与 pending 的敏感字段不进入默认 repr。两个类均支持异步上下文管理；Client 只关闭自身持有的 HTTP 资源，Adapter 单独管理授权 HTTP 资源。测试 transport 由各自的 HTTP 客户端接收；它是可注入的 HTTPX2 transport，不改变生产协议行为。
+会话与 pending 的敏感字段不进入默认 repr。OAuth Adapter 和 OAuth Client 均支持异步上下文管理；Client 只关闭自身持有的 HTTP 资源，Adapter 单独管理授权 HTTP 资源。测试 transport 由各自的 HTTP 客户端接收；它是可注入的 HTTPX2 transport，不改变生产协议行为。
 
 `save_session` 为可选异步回调，签名 `async (session: FnosOAuthSession) -> None`。默认只保存内存会话。跨进程恢复时调用方必须同时复用 endpoint、client ID 和 device ID；SDK 不隐式读取已有 CLI 凭据。
 
-Protocol 声明保留 `req: str`、`payload: dict`、`timeout: float = 10.0`，返回值允许 JSON 对象或数组，不能误承诺所有 CGI 都只返回 dict。WebSocket Client 可以按结构实现该 Protocol，不为此引入抽象基类或新的运行时状态。
+公共抽象方法保留 `req: str`、`payload: dict`、`timeout: float = 10.0`，返回类型为 `Any`，允许 JSON 对象或数组。`FnosRequestClient` 本身及未实现抽象方法的派生类均不能实例化；`FnosClient` 与 `FnosOAuthClient` 必须显式继承基类并实现该方法，不通过虚拟子类注册代替继承。
+
+基类只依赖标准库 `abc` 和 `typing`，不保存连接、token 或心跳状态，也不导入两个派生类，以避免循环依赖。`connect()`、登录、心跳、重连和 `close()` 等生命周期方法仍由各自的具体类管理，不加入公共抽象方法。`FnosOAuthAdapter` 保持独立的授权适配类。
+
+ABC 的运行时约束只负责阻止未完成抽象实现的类实例化，不自动检查方法参数或返回值类型。业务模块接受 `FnosRequestClient` 类型，构造时不额外添加 `isinstance()` 强制检查；契约测试中的 `RecordingClient` 也显式继承基类并实现请求方法。
 
 ## 业务 HTTP Client 行为
 
@@ -109,6 +135,7 @@ README 说明 21 个业务类可接收两种 Client，但网关端点仍取决�
 
 ## 验证与验收
 
+- 公共 ABC：验证 `FnosRequestClient` 不能实例化，遗漏请求方法的派生类不能实例化，完整实现可正常实例化和 await 请求；验证 WebSocket 与 OAuth HTTP Client 均为可实例化的显式派生类，WebSocket 原有请求行为保持兼容。
 - OAuth Adapter：验证 PKCE challenge 与 verifier 对应、授权 URL 精确字段、JSON 换码和刷新字段、refresh token 不轮换、秒/毫秒过期时间、非法信封/JSON/状态、过期 pending 和 endpoint 限制。
 - 库使用契约：通过公开入口验证 Authlib 的授权 URL、`fetch_token()`、`refresh_token()`、兼容 hooks 和 Bearer 认证均参与实际流程，避免通用包退化为未使用的依赖。
 - HTTP Client：验证 reqid、payload 不变、单/多元素数组、业务失败信封、临期刷新、并发刷新、401 一次重试、保存顺序/失败、取消、超时与禁止重定向。
