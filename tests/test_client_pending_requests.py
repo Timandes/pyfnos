@@ -178,3 +178,115 @@ async def test_cleanup_keeps_other_requests_and_ignores_late_responses(client, o
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["timeout", "send_failure", "cancel"])
+async def test_late_host_name_response_keeps_existing_heartbeat(client, outcome):
+    client.ws = AsyncMock()
+    await client._send_second_request()
+    initial_request = json.loads(client.ws.send.call_args.args[0])
+    initial_response = {
+        "reqid": initial_request["reqid"],
+        "req": "appcgi.sysinfo.getHostName",
+        "result": "succ",
+        "data": {"hostName": "initial-nas", "trimVersion": "1.0"},
+    }
+    await client._process_message(json.dumps(initial_response))
+    heartbeat = client.heartbeat_task
+    heartbeat_tasks = {heartbeat}
+    sent = asyncio.Queue()
+
+    async def send(raw):
+        sent.put_nowait(json.loads(raw))
+        if outcome == "send_failure":
+            raise OSError("send failed")
+
+    client.request.side_effect = send
+    task = asyncio.create_task(
+        client.request_payload_with_response(
+            "appcgi.sysinfo.getHostName", {}, timeout=0 if outcome == "timeout" else 10
+        )
+    )
+    try:
+        request = await asyncio.wait_for(sent.get(), timeout=1)
+        if outcome == "cancel":
+            task.cancel()
+        expected_error = {
+            "timeout": Exception,
+            "send_failure": OSError,
+            "cancel": asyncio.CancelledError,
+        }[outcome]
+        with pytest.raises(expected_error):
+            await task
+        assert client.pending_requests == {}
+
+        late_response = {
+            **initial_response,
+            "reqid": request["reqid"],
+            "data": {"hostName": "late-nas", "trimVersion": "2.0"},
+        }
+        await client._process_message(json.dumps(late_response))
+        heartbeat_tasks.add(client.heartbeat_task)
+
+        assert client.heartbeat_task is heartbeat
+        assert client.host_name == "initial-nas"
+        assert client.trim_version == "1.0"
+        await client.close()
+        await asyncio.gather(heartbeat, return_exceptions=True)
+        assert heartbeat.cancelled()
+    finally:
+        task.cancel()
+        for heartbeat_task in heartbeat_tasks:
+            heartbeat_task.cancel()
+        await asyncio.gather(task, *heartbeat_tasks, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_unknown_host_name_response_does_not_initialize_connection(client):
+    client.ws = AsyncMock()
+    await client._send_second_request()
+    initial_request = json.loads(client.ws.send.call_args.args[0])
+    response = {
+        "reqid": "unknown-host-request",
+        "req": "appcgi.sysinfo.getHostName",
+        "result": "succ",
+        "data": {"hostName": "initial-nas", "trimVersion": "1.0"},
+    }
+    try:
+        await client._process_message(json.dumps(response))
+        assert client.heartbeat_task is None
+        assert client.host_name is None
+        assert client.trim_version is None
+
+        response["reqid"] = initial_request["reqid"]
+        await client._process_message(json.dumps(response))
+        assert client.host_name == "initial-nas"
+        assert client.trim_version == "1.0"
+        assert client.heartbeat_task is not None
+    finally:
+        await client.close()
+        if client.heartbeat_task is not None:
+            await asyncio.gather(client.heartbeat_task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_duplicate_initial_host_name_response_keeps_single_heartbeat(client):
+    client.ws = AsyncMock()
+    await client._send_second_request()
+    initial_request = json.loads(client.ws.send.call_args.args[0])
+    response = json.dumps({
+        "reqid": initial_request["reqid"],
+        "req": "appcgi.sysinfo.getHostName",
+        "result": "succ",
+        "data": {"hostName": "initial-nas", "trimVersion": "1.0"},
+    })
+    await client._process_message(response)
+    heartbeat = client.heartbeat_task
+    try:
+        await client._process_message(response)
+        assert client.heartbeat_task is heartbeat
+    finally:
+        await client.close()
+        heartbeat.cancel()
+        await asyncio.gather(heartbeat, client.heartbeat_task, return_exceptions=True)

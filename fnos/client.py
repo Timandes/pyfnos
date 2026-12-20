@@ -59,6 +59,7 @@ class FnosClient:
         self.public_key = None
         self.host_name = None
         self.trim_version = None
+        self._host_name_reqid = None
         self.session_id = None
         self.connected = False
         self.heartbeat_task = None
@@ -436,8 +437,9 @@ class FnosClient:
                     if not req_data['future'].done():
                         req_data['future'].set_result(data)
                     logger.debug(f"收到getHostName请求的响应: {reqid}")
-                else:
-                    # 如果不是待处理请求，保存主机名信息并启动心跳
+                elif self._host_name_reqid is not None and reqid == self._host_name_reqid:
+                    # 仅初始化请求的首次响应可以保存主机名并启动心跳。
+                    self._host_name_reqid = None
                     if "data" in data and "hostName" in data["data"]:
                         self.host_name = data["data"]["hostName"]
                         self.trim_version = data["data"]["trimVersion"]
@@ -445,6 +447,8 @@ class FnosClient:
                         logger.debug(f"Trim版本: {data['data']['trimVersion']}")
                         # 启动心跳机制
                         await self._start_heartbeat()
+                else:
+                    logger.warning(f"收到未知请求ID的响应: {reqid}")
             elif "res" in data and data["res"] == "pong":
                 # 这是心跳响应
                 logger.debug("收到心跳响应: pong")
@@ -527,6 +531,7 @@ class FnosClient:
     async def _send_second_request(self):
         """发送第二个请求获取主机名"""
         reqid = self._generate_reqid()
+        self._host_name_reqid = reqid
         message = {
             "reqid": reqid,
             "req": "appcgi.sysinfo.getHostName"
