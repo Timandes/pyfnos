@@ -752,21 +752,27 @@ class FnosClient:
             'payload': payload
         }
 
-        # 构造请求数据
-        payload_data = payload.copy()  # 创建副本避免修改原始数据
-        payload_data["req"] = req
-        payload_data["reqid"] = reqid
-
-        # JSON序列化之后访问request()方法完成发送
-        json_data = json.dumps(payload_data, separators=(',', ':'), ensure_ascii=False)
-        await self.request(json_data)
-
-        # 等待响应（最多等待指定的超时时间）
         try:
-            response = await asyncio.wait_for(future, timeout=timeout)
-            return response
-        except asyncio.TimeoutError:
-            raise Exception(f"请求 {req} 超时")
+            # 构造请求数据
+            payload_data = payload.copy()  # 创建副本避免修改原始数据
+            payload_data["req"] = req
+            payload_data["reqid"] = reqid
+
+            # JSON序列化之后访问request()方法完成发送
+            json_data = json.dumps(payload_data, separators=(',', ':'), ensure_ascii=False)
+            await self.request(json_data)
+
+            # 等待响应（最多等待指定的超时时间）
+            try:
+                response = await asyncio.wait_for(future, timeout=timeout)
+                return response
+            except asyncio.TimeoutError:
+                raise Exception(f"请求 {req} 超时")
+        finally:
+            # 响应处理可能已移除该条目；其他退出路径也必须释放它。
+            self.pending_requests.pop(reqid, None)
+            if not future.done():
+                future.cancel()
 
     async def reconnect(self, connect_timeout: float = 3.0, login_timeout: float = 10.0):
         """重连方法：在connected==False的前提下，先用存的endpoint做connect()，成功后用存的用户名和密码做login()"""

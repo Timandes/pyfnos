@@ -7,6 +7,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- 修复 `request_payload_with_response()` 在超时、发送失败、序列化失败、取消及无 reqid／非 JSON 响应返回后残留 pending 请求的问题；保持现有返回行为和异常类型
+
 ## [0.14.0] - 2026-12-06
 
 ### Added
